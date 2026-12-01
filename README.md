@@ -1,1 +1,1 @@
-# Similarmini-gamestoGenshinImpact-v1
+# Similarmini-gamestoGenshinImpact-v2
