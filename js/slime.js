@@ -3,6 +3,8 @@ import { scene } from './core.js';
 import { player, applyDamage } from './player.js';
 import { getReaction, ELEMENT_INFO } from './elements.js';
 import { spawnDrop } from './drops.js';
+import { worldState, addAdventureExp } from './upgrade.js';
+import { showToast } from './ui.js';
 
 export const slimes = [];
 
@@ -20,7 +22,6 @@ const ELEMENT_DURATION = 8;
 const BASE_COLOR = 0x7de0a8;
 const BASE_EMISSIVE = 0x2b8055;
 
-/* ---------- 刷新 ---------- */
 const TARGET_COUNT = 4;
 const RESPAWN_INTERVAL = 3.5;
 let respawnTimer = RESPAWN_INTERVAL;
@@ -52,13 +53,16 @@ function createSlime(x, z) {
   g.scale.setScalar(0.001);
   scene.add(g);
 
+  const scaledHp = Math.round(60 * (1 + worldState.worldLevel * 0.35));
+
   slimes.push({
     group: g, body, mat,
-    hp: 60, maxHp: 60,
+    hp: scaledHp, maxHp: scaledHp,
     state: 'idle', speed: 3.5,
     attackCD: 0, attackWindup: 0,
     hurt: 0, knockX: 0, knockZ: 0,
     element: null, elementTimer: 0,
+    freezeTimer: 0,
     bobPhase: Math.random() * Math.PI * 2,
     spawnScale: 0,
     dead: false, deathTimer: 0,
@@ -88,7 +92,6 @@ export function updateSlimeSpawning(dt) {
   createSlime(px + 22, pz);
 }
 
-/* ---------- 元素傷害 ---------- */
 export function applyElementalDamage(s, damage, attackElement, fromDir, knockback = 9) {
   if (s.dead) return { finalDamage: 0, reaction: null };
 
@@ -101,6 +104,9 @@ export function applyElementalDamage(s, damage, attackElement, fromDir, knockbac
       finalDamage = Math.round(damage * reaction.mult);
       s.element = null;
       s.elementTimer = 0;
+      if (reaction.freeze) {
+        s.freezeTimer = reaction.freeze;
+      }
     } else {
       s.element = attackElement;
       s.elementTimer = ELEMENT_DURATION;
@@ -130,9 +136,13 @@ export function damageSlime(s, amount, fromDir, knockback = 9) {
     s.body.visible = false;
     if (s.bar) s.bar.style.opacity = '0';
 
-    // 掉落（跟随死亡时附着的元素，没附着则掉通用微光）
+    if (addAdventureExp(1)) {
+      showToast(`🌟 世界等級提升至 Lv.${worldState.worldLevel}！掉落獎勵增加`);
+    }
+
     const dropEl = s.element || null;
-    const count = 1 + (Math.random() < 0.35 ? 1 : 0);
+    const baseCount = 1 + Math.floor(worldState.worldLevel * 0.5);
+    const count = baseCount + (Math.random() < 0.35 ? 1 : 0);
     for (let i = 0; i < count; i++) spawnDrop(s.group.position, dropEl);
   }
 }
@@ -154,10 +164,17 @@ export function updateSlimes(dt, time) {
       continue;
     }
 
-    // 出生縮放
     if (s.spawnScale < 1) {
       s.spawnScale = Math.min(1, s.spawnScale + dt * 4);
       s.group.scale.setScalar(s.spawnScale);
+    }
+
+    if (s.freezeTimer > 0) {
+      s.freezeTimer -= dt;
+      s.mat.color.setHex(0x8be9fd);
+      s.mat.emissive.setHex(0x3ba9ff);
+      s.mat.emissiveIntensity = 0.85;
+      continue;
     }
 
     const dx = player.group.position.x - s.group.position.x;
@@ -172,7 +189,10 @@ export function updateSlimes(dt, time) {
       s.knockX *= k; s.knockZ *= k;
     } else if (s.attackWindup > 0) {
       s.attackWindup -= dt;
-      if (s.attackWindup <= 0 && dist < ATTACK_R + 0.4) applyDamage(ATTACK_DMG);
+      if (s.attackWindup <= 0 && dist < ATTACK_R + 0.4) {
+        const dmg = Math.round(ATTACK_DMG * (1 + worldState.worldLevel * 0.25));
+        applyDamage(dmg);
+      }
     } else if (dist < SENSE_R && dist > 0.01) {
       if (dist > ATTACK_R) {
         s.state = 'chase';
