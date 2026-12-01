@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { sfx } from './audio.js';
 import { player } from './player.js';
 import { slimes, damageSlime, applyElementalDamage } from './slime.js';
-import { spawnDamageNumber, showReactionText } from './ui.js';
+import { spawnDamageNumber, showReactionText, showToast } from './ui.js';
 import { getActiveCharacter } from './characters.js';
 import { ATK_BASE, getAtkBonus } from './upgrade.js';
+import { campfires } from './world.js';
 
 const ATTACK_RANGE = 2.4;
 const ATTACK_HALF_ANGLE = Math.PI / 3;
@@ -20,7 +21,23 @@ export function updateCombat() {
   }
 }
 
-function applyReactionAoE(source, reaction, damage, fromDir) {
+function checkWorldElementInteract(centerPos, radius, element) {
+  for (const cf of campfires) {
+    const d = Math.hypot(cf.pos.x - centerPos.x, cf.pos.z - centerPos.z);
+    if (d > radius) continue;
+    if (element === 'pyro' && !cf.lit) {
+      cf.lit = true;
+      cf.flame.visible = true;
+      showToast('🔥 點燃了營火！靠近可烹飪恢復生命');
+    } else if (element === 'hydro' && cf.lit) {
+      cf.lit = false;
+      cf.flame.visible = false;
+      showToast('💧 營火被水元素澆滅了');
+    }
+  }
+}
+
+function applyReactionAoE(source, reaction, damage) {
   const aoeDmg = Math.round(damage * 0.5);
   for (const other of slimes) {
     if (other === source || other.dead) continue;
@@ -42,6 +59,8 @@ function doPlayerHit() {
   const element = getActiveCharacter().element;
   const dmg = ATK_BASE + getAtkBonus();
 
+  checkWorldElementInteract(player.group.position, ATTACK_RANGE + 0.6, element);
+
   for (const s of slimes) {
     if (s.dead) continue;
     const dx = s.group.position.x - px;
@@ -52,18 +71,20 @@ function doPlayerHit() {
     if (Math.acos(Math.max(-1, Math.min(1, dot))) > ATTACK_HALF_ANGLE) continue;
 
     const result = applyElementalDamage(s, dmg, element, dir);
-sfx.hit();
-_hitPos.set(s.group.position.x, s.group.position.y + 1.2, s.group.position.z);
-spawnDamageNumber(_hitPos, result.finalDamage, element);
-if (result.reaction) {
-  showReactionText(_hitPos, result.reaction);
-  sfx.reaction();
-  if (result.reaction.aoe) applyReactionAoE(s, result.reaction, result.finalDamage, dir);
-}
+    sfx.hit();
+    _hitPos.set(s.group.position.x, s.group.position.y + 1.2, s.group.position.z);
+    spawnDamageNumber(_hitPos, result.finalDamage, element);
+    if (result.reaction) {
+      showReactionText(_hitPos, result.reaction);
+      sfx.reaction();
+      if (result.reaction.aoe) applyReactionAoE(s, result.reaction, result.finalDamage);
+    }
   }
 }
 
 export function doSkillDamage(centerPos, radius, damage, element) {
+  checkWorldElementInteract(centerPos, radius, element);
+
   for (const s of slimes) {
     if (s.dead) continue;
     const dx = s.group.position.x - centerPos.x;
@@ -76,13 +97,13 @@ export function doSkillDamage(centerPos, radius, damage, element) {
       : new THREE.Vector3(0, 0, 1);
 
     const result = applyElementalDamage(s, damage, element, dir);
-sfx.hitStrong();
-_hitPos.set(s.group.position.x, s.group.position.y + 1.2, s.group.position.z);
-spawnDamageNumber(_hitPos, result.finalDamage, element);
-if (result.reaction) {
-  showReactionText(_hitPos, result.reaction);
-  sfx.reaction();
-  if (result.reaction.aoe) applyReactionAoE(s, result.reaction, result.finalDamage, dir);
-}
+    sfx.hitStrong();
+    _hitPos.set(s.group.position.x, s.group.position.y + 1.2, s.group.position.z);
+    spawnDamageNumber(_hitPos, result.finalDamage, element);
+    if (result.reaction) {
+      showReactionText(_hitPos, result.reaction);
+      sfx.reaction();
+      if (result.reaction.aoe) applyReactionAoE(s, result.reaction, result.finalDamage);
+    }
   }
 }
