@@ -4,20 +4,16 @@ import { player, updatePlayer, tryJumpOrGlide, tryAttack, applyCharacterAppearan
 import { spawnSlimes, updateSlimes, updateSlimeSpawning } from './slime.js';
 import { updateCombat, doSkillDamage } from './combat.js';
 import { updateUI, showToast, refreshMaterials, bumpMaterial, updateCharBar, openUpgradePanel, closeUpgradePanel, isUpgradePanelOpen } from './ui.js';
-import { crystals, CRYSTAL_TOTAL } from './world.js';
-import { SKILLS, skillCD, canUseSkill, spawnSkillEffect, updateSkillCDs, updateSkillEffects } from './skills.js';
+import { crystals, CRYSTAL_TOTAL, updateWorldInteractables } from './world.js';
+import { SKILLS, BURSTS, skillCD, burstEnergy, canUseSkill, canUseBurst, addElementalEnergy, spawnSkillEffect, spawnBurstEffect, updateSkillCDs, updateSkillEffects } from './skills.js';
 import { updateDrops, setPickupCallback } from './drops.js';
 import { ELEMENT_INFO } from './elements.js';
-import { CHARACTERS, getActiveIndex, getActiveCharacter, setActiveIndex } from './characters.js';
-import { materials, getSkillBonus, HP_BASE, getHpBonus, upgrades } from './upgrade.js';
-import { initAudio, unlockAudio, sfx, toggleMute, isMuted } from './audio.js';
+import { getActiveIndex, getActiveCharacter, setActiveIndex } from './characters.js';
+import { materials, getSkillBonus, HP_BASE, getHpBonus } from './upgrade.js';
+import { unlockAudio, sfx, toggleMute, isMuted } from './audio.js';
 import { loadGame, applySave, saveGame, markDirty, flushSave, clearSave } from './save.js';
 
 /* ========== 初始化 ========== */
-spawnSlimes(4);
-document.getElementById('total').textContent = CRYSTAL_TOTAL;
-
-/* 加载存档 */
 const saveData = loadGame();
 if (saveData) {
   applySave(saveData);
@@ -26,16 +22,18 @@ if (saveData) {
   player.hp = player.maxHp;
 }
 
+spawnSlimes(4);
+document.getElementById('total').textContent = CRYSTAL_TOTAL;
+
 applyCharacterAppearance(getActiveCharacter());
 updateCharBar();
 refreshMaterials();
 
-/* 初始化已收集结晶计数 */
 let crystalCount = 0;
 for (const c of crystals) if (c.collected) crystalCount++;
 document.getElementById('got').textContent = crystalCount;
 
-/* ========== 音频解锁（首次用户手势） ========== */
+/* ========== 音頻解鎖 ========== */
 let audioUnlocked = false;
 function tryUnlockAudio() {
   if (audioUnlocked) return;
@@ -45,7 +43,7 @@ function tryUnlockAudio() {
 window.addEventListener('pointerdown', tryUnlockAudio, { once: false });
 window.addEventListener('keydown', tryUnlockAudio, { once: false });
 
-/* ========== 音效 / 保存按钮 ========== */
+/* ========== 音效 / 保存按鈕 ========== */
 const muteBtn = document.getElementById('muteBtn');
 muteBtn.textContent = isMuted() ? '🔇' : '🔊';
 muteBtn.classList.toggle('off', isMuted());
@@ -70,11 +68,12 @@ saveBtn.addEventListener('pointerdown', (e) => {
   }
 });
 
-/* ========== 素材拾取 ========== */
+/* ========== 素材拾取與元素充能 ========== */
 setPickupCallback((el) => {
   materials[el]++;
   bumpMaterial(el);
   sfx.pickup();
+  addElementalEnergy(el === 'none' ? getActiveCharacter().element : el, 15);
   if (el !== 'none') {
     showToast(`獲得 ${ELEMENT_INFO[el].name}之核 +1`);
   } else {
@@ -83,9 +82,15 @@ setPickupCallback((el) => {
   markDirty();
 });
 
-/* ========== 角色切换 ========== */
+/* ========== 角色切換（含 1 秒冷卻） ========== */
+let switchCD = 0;
 window.__switchCharacter = (i) => {
   if (i === getActiveIndex()) return;
+  if (switchCD > 0) {
+    showToast(`切換冷卻中 (${switchCD.toFixed(1)}s)`);
+    return;
+  }
+  switchCD = 1.0;
   setActiveIndex(i);
   applyCharacterAppearance(getActiveCharacter());
   updateCharBar();
@@ -94,7 +99,7 @@ window.__switchCharacter = (i) => {
   markDirty();
 };
 
-/* ========== 技能 ========== */
+/* ========== 元素戰技 (E) 與 元素爆發 (Q) ========== */
 function useActiveSkill() {
   const ch = getActiveCharacter();
   const key = ch.element;
@@ -104,16 +109,40 @@ function useActiveSkill() {
   spawnSkillEffect(key, player.group.position);
   sfx.skill(key);
   doSkillDamage(player.group.position, skill.radius, skill.damage + getSkillBonus(), skill.element);
+  addElementalEnergy(key, skill.energyGain);
 }
 
-/* ========== 按鈕 ========== */
+function useActiveBurst() {
+  const ch = getActiveCharacter();
+  const key = ch.element;
+  if (!canUseBurst(key)) {
+    showToast(`${BURSTS[key].name} 能量不足 (${Math.floor(burstEnergy[key])}/${BURSTS[key].energyCost})`);
+    return;
+  }
+  const burst = BURSTS[key];
+  burstEnergy[key] = 0;
+  player.invuln = Math.max(player.invuln, 1.2);
+  spawnBurstEffect(key, player.group.position);
+  sfx.skill(key);
+  sfx.reaction();
+  showToast(`✦ 元素爆發 · ${burst.name}！`);
+  doSkillDamage(player.group.position, burst.radius, burst.damage + getSkillBonus() * 2, burst.element);
+
+  if (burst.heal) {
+    player.hp = Math.min(player.maxHp, player.hp + burst.heal);
+    showToast(`✦ ${burst.name} · 恢復 ${burst.heal} HP`);
+  }
+  markDirty();
+}
+
+/* ========== 按鈕綁定 ========== */
 document.getElementById('attackBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); tryUnlockAudio(); tryAttack(); });
 document.getElementById('jumpBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); tryUnlockAudio(); tryJumpOrGlide(); });
 document.getElementById('skillBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); tryUnlockAudio(); useActiveSkill(); });
+document.getElementById('burstBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); tryUnlockAudio(); useActiveBurst(); });
 document.getElementById('upgradeBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); openUpgradePanel(); });
 document.getElementById('upClose').addEventListener('click', closeUpgradePanel);
 
-/* 升级成功音效（拦截 ui.js 里的升级按钮点击） */
 document.getElementById('upList').addEventListener('click', (e) => {
   const btn = e.target.closest('.up-btn');
   if (!btn) return;
@@ -123,7 +152,6 @@ document.getElementById('upList').addEventListener('click', (e) => {
   }, 10);
 });
 
-/* 重置存档 */
 window.__resetSave = () => {
   if (confirm('確定要重置所有進度嗎？此操作不可復原。')) {
     clearSave();
@@ -144,6 +172,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Space') tryJumpOrGlide();
   if (e.code === 'KeyJ') tryAttack();
   if (e.code === 'KeyE') useActiveSkill();
+  if (e.code === 'KeyQ') useActiveBurst();
   if (e.code === 'KeyM') {
     const m = toggleMute();
     muteBtn.textContent = m ? '🔇' : '🔊';
@@ -157,8 +186,8 @@ addEventListener('keydown', (e) => {
 
 /* ========== 提示 ========== */
 document.getElementById('hint').innerHTML = matchMedia('(pointer: coarse)').matches
-  ? '拖曳畫面轉視角 · 左搖桿移動<br>右下：跳 / 攻 / 技能 · 右側切角色'
-  : '滑鼠轉視角 · WASD 移動 · Shift 衝刺<br>空白跳 · J 攻擊 · E 技能<br>1~4 切角色 · U 升級 · M 靜音';
+  ? '拖曳畫面轉視角 · 左搖桿移動<br>右下：跳 / 攻 / 戰技(E) / 爆發(Q)'
+  : '滑鼠轉視角 · WASD 移動 · Shift 衝刺<br>空白跳 · J 攻擊 · E 戰技 · Q 爆發<br>1~4 切角色 · U 升級 · M 靜音';
 
 /* ========== 相機 ========== */
 const camTarget = new THREE.Vector3();
@@ -175,7 +204,6 @@ function camOffset(out) {
 let last = performance.now();
 let lastHp = player.hp;
 let respawnTimer = 0;
-let dirtyTick = 0;
 const gotEl = document.getElementById('got');
 
 function tick(now) {
@@ -187,6 +215,8 @@ function tick(now) {
   const paused = isUpgradePanelOpen();
 
   if (!paused) {
+    if (switchCD > 0) switchCD = Math.max(0, switchCD - dt);
+
     if (player.hp <= 0 && respawnTimer <= 0) {
       respawnTimer = 2;
       sfx.death();
@@ -196,15 +226,16 @@ function tick(now) {
       respawnTimer -= dt;
       if (respawnTimer <= 0) {
         player.hp = player.maxHp;
-        player.group.position.set(0, 0, 0);
+        player.group.position.set(0, 0, -6); // 重生在七天神像附近
         player.stamina = player.maxStamina;
-        showToast('重新出發！');
+        showToast('於七天神像處甦醒！');
         markDirty();
       }
     } else {
       updatePlayer(dt, time);
     }
 
+    updateWorldInteractables(dt, time, player, showToast);
     updateSlimes(dt, time);
     updateSlimeSpawning(dt);
     updateCombat();
