@@ -2,19 +2,36 @@ import * as THREE from 'three';
 import { scene } from './core.js';
 
 export const SKILLS = {
-  hydro:   { element: 'hydro',   name: '水波',     cd: 5, radius: 4.5, damage: 18, color: 0x3ba9ff },
-  pyro:    { element: 'pyro',    name: '火焰爆發', cd: 5, radius: 4.0, damage: 22, color: 0xff6b35 },
-  cryo:    { element: 'cryo',    name: '冰霜領域', cd: 6, radius: 4.2, damage: 18, color: 0x9be8ff },
-  electro: { element: 'electro', name: '雷擊',     cd: 5, radius: 4.0, damage: 20, color: 0xb967ff },
+  hydro:   { element: 'hydro',   name: '水波',     cd: 5, radius: 4.5, damage: 18, energyGain: 25, color: 0x3ba9ff },
+  pyro:    { element: 'pyro',    name: '火焰爆發', cd: 5, radius: 4.0, damage: 22, energyGain: 25, color: 0xff6b35 },
+  cryo:    { element: 'cryo',    name: '冰霜領域', cd: 6, radius: 4.2, damage: 18, energyGain: 25, color: 0x9be8ff },
+  electro: { element: 'electro', name: '雷擊',     cd: 5, radius: 4.0, damage: 20, energyGain: 25, color: 0xb967ff },
 };
 
-/* 每個角色獨立 CD */
+export const BURSTS = {
+  hydro:   { element: 'hydro',   name: '潮汐涌動', energyCost: 60, radius: 7.5, damage: 45, heal: 28, color: 0x3ba9ff, icon: '🌊' },
+  pyro:    { element: 'pyro',    name: '烈焰焚天', energyCost: 60, radius: 7.0, damage: 58, color: 0xff6b35, icon: '☄' },
+  cryo:    { element: 'cryo',    name: '極寒風暴', energyCost: 60, radius: 7.5, damage: 48, color: 0x9be8ff, icon: '❄' },
+  electro: { element: 'electro', name: '萬雷天牢', energyCost: 60, radius: 7.0, damage: 52, color: 0xb967ff, icon: '🌩' },
+};
+
+/* 每個角色獨立 CD 與元素能量 */
 export const skillCD = { hydro: 0, pyro: 0, cryo: 0, electro: 0 };
+export const burstEnergy = { hydro: 0, pyro: 0, cryo: 0, electro: 0 };
 
 export function updateSkillCDs(dt) {
   for (const k in skillCD) if (skillCD[k] > 0) skillCD[k] -= dt;
 }
 export function canUseSkill(key) { return skillCD[key] <= 0; }
+export function canUseBurst(key) { return burstEnergy[key] >= BURSTS[key].energyCost; }
+
+export function addElementalEnergy(activeElement, amount) {
+  for (const el in burstEnergy) {
+    const mult = (el === activeElement) ? 1.0 : 0.6;
+    const maxE = BURSTS[el].energyCost;
+    burstEnergy[el] = Math.min(maxE, burstEnergy[el] + amount * mult);
+  }
+}
 
 const effects = [];
 
@@ -36,6 +53,27 @@ export function spawnSkillEffect(key, position) {
   scene.add(sphere);
 
   effects.push({ ring, sphere, maxRadius: skill.radius, t: 0, duration: 0.65 });
+}
+
+export function spawnBurstEffect(key, position) {
+  const burst = BURSTS[key];
+  spawnSkillEffect(key, position);
+
+  const outerRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.4, 0.85, 48),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, side: THREE.DoubleSide })
+  );
+  outerRing.rotation.x = -Math.PI / 2;
+  outerRing.position.copy(position); outerRing.position.y = 0.25;
+  scene.add(outerRing);
+
+  const dummySphere = new THREE.Mesh(
+    new THREE.SphereGeometry(0.1),
+    new THREE.MeshBasicMaterial({ visible: false })
+  );
+  scene.add(dummySphere);
+
+  effects.push({ ring: outerRing, sphere: dummySphere, maxRadius: burst.radius, t: 0, duration: 0.85 });
 }
 
 export function updateSkillEffects(dt) {
