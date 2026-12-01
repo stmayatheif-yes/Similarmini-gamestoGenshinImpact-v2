@@ -1,20 +1,24 @@
 import * as THREE from 'three';
 import { camera } from './core.js';
-import { player, applyCharacterAppearance } from './player.js';
+import { player } from './player.js';
 import { slimes } from './slime.js';
-import { skillCD } from './skills.js';
+import { skillCD, BURSTS, burstEnergy } from './skills.js';
 import { ELEMENT_INFO } from './elements.js';
 import { CHARACTERS, getActiveIndex } from './characters.js';
-import { materials, upgrades, getUpgradeCost, canUpgrade, doUpgrade, getAtkBonus, getHpBonus, getSkillBonus, getSpeedBonus, ATK_BASE, HP_BASE } from './upgrade.js';
+import { materials, upgrades, getUpgradeCost, canUpgrade, doUpgrade, getAtkBonus, getHpBonus, getSkillBonus, getSpeedBonus, HP_BASE, worldState, getNextWorldExp } from './upgrade.js';
 
 const hpFill = document.getElementById('hpFill');
 const hpText = document.getElementById('hpText');
+const worldLvEl = document.getElementById('worldLv');
+const advExpEl = document.getElementById('advExp');
+const advNextEl = document.getElementById('advNext');
 const staminaWrap = document.getElementById('staminaWrap');
 const staminaBar = document.getElementById('staminaBar');
 const toastEl = document.getElementById('toast');
 const damageTextsEl = document.getElementById('damageTexts');
 const enemyBarsEl = document.getElementById('enemyBars');
 const skillBtn = document.getElementById('skillBtn');
+const burstBtn = document.getElementById('burstBtn');
 const charBar = document.getElementById('charBar');
 const matEls = {};
 document.querySelectorAll('#materialsRow .mat').forEach(el => { matEls[el.dataset.el] = el; });
@@ -24,12 +28,11 @@ export function showToast(msg) {
   toastEl.textContent = msg;
   toastEl.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1100);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1300);
 }
 
 const _v = new THREE.Vector3();
 
-/* ---------- 建立角色按鈕 ---------- */
 CHARACTERS.forEach((c, i) => {
   const btn = document.createElement('button');
   btn.className = 'char-btn';
@@ -51,13 +54,17 @@ export function updateCharBar() {
     b.classList.toggle('active', +b.dataset.index === idx);
   });
   const ch = CHARACTERS[idx];
+  const color = ELEMENT_INFO[ch.element].css;
+
   skillBtn.dataset.skill = ch.element;
   skillBtn.querySelector('.icon').textContent = ch.icon;
-  skillBtn.style.borderColor = ELEMENT_INFO[ch.element].css + 'cc';
-  skillBtn.style.boxShadow = `0 0 16px ${ELEMENT_INFO[ch.element].css}66, 0 8px 22px rgba(0,0,0,.18)`;
+  skillBtn.style.borderColor = color + 'cc';
+  skillBtn.style.boxShadow = `0 0 16px ${color}66, 0 8px 22px rgba(0,0,0,.18)`;
+
+  burstBtn.querySelector('.icon').textContent = BURSTS[ch.element].icon;
+  burstBtn.style.borderColor = color + 'cc';
 }
 
-/* ---------- 素材計數 ---------- */
 export function refreshMaterials() {
   for (const k in matEls) {
     const el = matEls[k];
@@ -74,7 +81,6 @@ export function bumpMaterial(key) {
   setTimeout(() => el.classList.remove('bump'), 220);
 }
 
-/* ---------- 每幀 UI ---------- */
 export function updateUI() {
   const hpRatio = player.hp / player.maxHp;
   hpFill.style.width = (hpRatio * 100).toFixed(1) + '%';
@@ -82,6 +88,10 @@ export function updateUI() {
     ? 'linear-gradient(90deg,#ff5252,#ff8a65)'
     : 'linear-gradient(90deg,#66e07a,#b5f77e)';
   hpText.textContent = Math.ceil(player.hp) + '/' + player.maxHp;
+
+  if (worldLvEl) worldLvEl.textContent = worldState.worldLevel;
+  if (advExpEl) advExpEl.textContent = worldState.exp;
+  if (advNextEl) advNextEl.textContent = getNextWorldExp();
 
   _v.set(player.group.position.x, player.group.position.y + 2.5, player.group.position.z).project(camera);
   const ratio = player.stamina / player.maxStamina;
@@ -119,6 +129,15 @@ export function updateUI() {
   const cd = skillCD[ch.element];
   if (cd > 0) { skillBtn.classList.add('on-cd'); skillBtn.querySelector('.cd-text').textContent = cd.toFixed(1); }
   else skillBtn.classList.remove('on-cd');
+
+  const curE = burstEnergy[ch.element];
+  const maxE = BURSTS[ch.element].energyCost;
+  const pct = Math.min(100, Math.floor((curE / maxE) * 100));
+  burstBtn.querySelector('.energy-text').textContent = pct >= 100 ? 'READY' : `${pct}%`;
+  burstBtn.classList.toggle('ready', pct >= 100);
+  burstBtn.style.boxShadow = pct >= 100
+    ? `0 0 22px ${ELEMENT_INFO[ch.element].css}, 0 8px 22px rgba(0,0,0,.22)`
+    : '0 8px 22px rgba(0,0,0,.22)';
 }
 
 export function spawnDamageNumber(worldPos, amount, element, overrideColor) {
@@ -149,12 +168,10 @@ export function showReactionText(worldPos, reaction) {
   setTimeout(() => el.remove(), 1000);
 }
 
-/* ---------- 升級面板 ---------- */
 const upPanel = document.getElementById('upgradePanel');
 const upList = document.getElementById('upList');
 
 function fmtBonus(key) {
-  const lv = upgrades[key].level;
   switch (key) {
     case 'atk':   return `+${getAtkBonus()} → +${getAtkBonus() + 3}`;
     case 'hp':    return `+${getHpBonus()} → +${getHpBonus() + 15}`;
@@ -202,11 +219,10 @@ export function renderUpgradePanel() {
       }
     });
   });
-  // 重置存档（由 main.js 注入 window.__resetSave）
-const resetBtn = document.getElementById('resetSaveBtn');
-if (resetBtn) {
-  resetBtn.onclick = () => { if (window.__resetSave) window.__resetSave(); };
-}
+  const resetBtn = document.getElementById('resetSaveBtn');
+  if (resetBtn) {
+    resetBtn.onclick = () => { if (window.__resetSave) window.__resetSave(); };
+  }
 }
 
 export function openUpgradePanel() {
