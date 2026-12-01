@@ -1,7 +1,8 @@
-import { materials, upgrades, HP_BASE, getHpBonus } from './upgrade.js';
+import { materials, upgrades, HP_BASE, getHpBonus, worldState } from './upgrade.js';
 import { player } from './player.js';
 import { crystals } from './world.js';
 import { getActiveIndex, setActiveIndex } from './characters.js';
+import { burstEnergy } from './skills.js';
 
 const KEY = 'genshin_like_save_v1';
 const VERSION = 1;
@@ -13,6 +14,8 @@ export function saveGame() {
       savedAt: Date.now(),
       materials: { ...materials },
       upgrades: Object.fromEntries(Object.entries(upgrades).map(([k, v]) => [k, v.level])),
+      worldState: { ...worldState },
+      burstEnergy: { ...burstEnergy },
       activeChar: getActiveIndex(),
       playerHp: player.hp,
       crystals: crystals.map(c => c.collected),
@@ -46,13 +49,20 @@ export function applySave(data) {
       if (typeof data.materials[k] === 'number') materials[k] = data.materials[k];
     }
   }
-
   if (data.upgrades) {
     for (const k in upgrades) {
       if (typeof data.upgrades[k] === 'number') upgrades[k].level = data.upgrades[k];
     }
   }
-
+  if (data.worldState) {
+    if (typeof data.worldState.exp === 'number') worldState.exp = data.worldState.exp;
+    if (typeof data.worldState.worldLevel === 'number') worldState.worldLevel = data.worldState.worldLevel;
+  }
+  if (data.burstEnergy) {
+    for (const k in burstEnergy) {
+      if (typeof data.burstEnergy[k] === 'number') burstEnergy[k] = data.burstEnergy[k];
+    }
+  }
   if (typeof data.activeChar === 'number') setActiveIndex(data.activeChar);
 
   if (Array.isArray(data.crystals)) {
@@ -70,15 +80,9 @@ export function applySave(data) {
     : player.maxHp;
 }
 
-export function clearSave() {
-  localStorage.removeItem(KEY);
-}
+export function clearSave() { localStorage.removeItem(KEY); }
+export function hasSave() { return !!localStorage.getItem(KEY); }
 
-export function hasSave() {
-  return !!localStorage.getItem(KEY);
-}
-
-/* ---------- 節流自動保存 ---------- */
 let saveTimer = null;
 let dirty = false;
 
