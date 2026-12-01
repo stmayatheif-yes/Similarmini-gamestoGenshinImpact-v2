@@ -1,5 +1,25 @@
 export const materials = { pyro: 0, hydro: 0, cryo: 0, electro: 0, none: 0 };
 
+export const worldState = {
+  exp: 0,
+  worldLevel: 0,
+};
+
+export function getNextWorldExp() {
+  return 5 + worldState.worldLevel * 5;
+}
+
+export function addAdventureExp(amount = 1) {
+  worldState.exp += amount;
+  let leveledUp = false;
+  while (worldState.exp >= getNextWorldExp()) {
+    worldState.exp -= getNextWorldExp();
+    worldState.worldLevel++;
+    leveledUp = true;
+  }
+  return leveledUp;
+}
+
 export const upgrades = {
   atk:   { name: '攻擊力', level: 0, baseCost: 3, costPerLevel: 2, icon: '⚔' },
   hp:    { name: '生命上限', level: 0, baseCost: 3, costPerLevel: 2, icon: '❤' },
