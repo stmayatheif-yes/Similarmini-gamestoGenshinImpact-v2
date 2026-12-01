@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <meta name="theme-color" content="#9fd4ff" />
+  <title>微光原野 · Web Genshin Like</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+  { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+  </script>
+</head>
+<body>
+  <div id="hud">
+    <div class="panel">
+      <div class="hp-row">
+        <span class="hp-label">HP</span>
+        <div class="hp-bar"><div class="hp-fill" id="hpFill"></div></div>
+        <span id="hpText">100</span>
+      </div>
+      <div class="hp-row small">結晶 <b id="got">0</b> / <b id="total">0</b></div>
+      <div class="materials-row" id="materialsRow">
+        <span class="mat" data-el="pyro">🔥<b>0</b></span>
+        <span class="mat" data-el="hydro">💧<b>0</b></span>
+        <span class="mat" data-el="cryo">❄<b>0</b></span>
+        <span class="mat" data-el="electro">⚡<b>0</b></span>
+        <span class="mat" data-el="none">✦<b>0</b></span>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:flex-start;">
+      <button class="icon-btn" id="muteBtn" title="音效開關">🔊</button>
+      <button class="icon-btn" id="saveBtn" title="保存">💾</button>
+      <button id="upgradeBtn">升級</button>
+      <div class="panel" id="hint">載入中…</div>
+    </div>
+  </div>
+
+  <div id="staminaWrap"><div id="staminaBar"></div></div>
+  <div id="enemyBars"></div>
+  <div id="damageTexts"></div>
+
+  <div id="charBar"></div>
+
+  <div id="stick"><div id="knob"></div></div>
+
+  <button id="skillBtn" data-skill="hydro"><span class="icon">💧</span><span class="cd-text"></span></button>
+  <button id="attackBtn">攻</button>
+  <button id="jumpBtn">跳</button>
+  <div id="toast"></div>
+
+  <div id="upgradePanel">
+    <div class="up-panel">
+      <div class="up-title">角色強化</div>
+      <div id="upList"></div>
+      <button id="upClose">關閉</button>
+      <button id="resetSaveBtn" class="danger-link">重置存檔</button>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
