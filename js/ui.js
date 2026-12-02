@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { camera } from './core.js';
-import { player } from './player.js';
+import { player, applyCharacterAppearance } from './player.js';
 import { slimes } from './slime.js';
 import { skillCD, BURSTS, burstEnergy } from './skills.js';
 import { ELEMENT_INFO } from './elements.js';
-import { CHARACTERS, getActiveIndex } from './characters.js';
-import { materials, upgrades, getUpgradeCost, canUpgrade, doUpgrade, getAtkBonus, getHpBonus, getSkillBonus, getSpeedBonus, HP_BASE, worldState, getNextWorldExp } from './upgrade.js';
+import { ALL_CHARACTERS, unlockedIds, partyIds, getPartyCharacters, getActiveIndex, getActiveCharacter, togglePartyMember } from './characters.js';
+import { materials, upgrades, getUpgradeCost, canUpgrade, doUpgrade, getAtkBonus, getHpBonus, getSkillBonus, getSpeedBonus, HP_BASE, worldState, getNextWorldExp, gachaState, rollWish } from './upgrade.js';
+import { sfx } from './audio.js';
+import { markDirty } from './save.js';
 
 const hpFill = document.getElementById('hpFill');
 const hpText = document.getElementById('hpText');
@@ -28,34 +30,34 @@ export function showToast(msg) {
   toastEl.textContent = msg;
   toastEl.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1300);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1400);
 }
 
 const _v = new THREE.Vector3();
 
-CHARACTERS.forEach((c, i) => {
-  const btn = document.createElement('button');
-  btn.className = 'char-btn';
-  btn.dataset.index = i;
-  btn.style.color = ELEMENT_INFO[c.element].css;
-  btn.style.background = `radial-gradient(circle at 35% 30%, ${ELEMENT_INFO[c.element].css}55, rgba(12,32,52,.55))`;
-  btn.innerHTML = `<span>${c.icon}</span><span class="num">${i + 1}</span>`;
-  btn.title = c.name;
-  btn.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    window.__switchCharacter(i);
-  });
-  charBar.appendChild(btn);
-});
-
+/* ---------- 動態渲染右側 4 人出戰列 ---------- */
 export function updateCharBar() {
+  charBar.innerHTML = '';
+  const party = getPartyCharacters();
   const idx = getActiveIndex();
-  document.querySelectorAll('.char-btn').forEach((b) => {
-    b.classList.toggle('active', +b.dataset.index === idx);
-  });
-  const ch = CHARACTERS[idx];
-  const color = ELEMENT_INFO[ch.element].css;
 
+  party.forEach((c, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'char-btn' + (i === idx ? ' active' : '');
+    btn.dataset.index = i;
+    btn.style.color = ELEMENT_INFO[c.element].css;
+    btn.style.background = `radial-gradient(circle at 35% 30%, ${ELEMENT_INFO[c.element].css}55, rgba(12,32,52,.55))`;
+    btn.innerHTML = `<span>${c.icon}</span><span class="num">${i + 1}</span>`;
+    btn.title = c.name;
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      window.__switchCharacter(i);
+    });
+    charBar.appendChild(btn);
+  });
+
+  const ch = getActiveCharacter();
+  const color = ELEMENT_INFO[ch.element].css;
   skillBtn.dataset.skill = ch.element;
   skillBtn.querySelector('.icon').textContent = ch.icon;
   skillBtn.style.borderColor = color + 'cc';
@@ -65,6 +67,7 @@ export function updateCharBar() {
   burstBtn.style.borderColor = color + 'cc';
 }
 
+/* ---------- 素材計數 ---------- */
 export function refreshMaterials() {
   for (const k in matEls) {
     const el = matEls[k];
@@ -81,6 +84,7 @@ export function bumpMaterial(key) {
   setTimeout(() => el.classList.remove('bump'), 220);
 }
 
+/* ---------- 每幀 UI ---------- */
 export function updateUI() {
   const hpRatio = player.hp / player.maxHp;
   hpFill.style.width = (hpRatio * 100).toFixed(1) + '%';
@@ -125,7 +129,7 @@ export function updateUI() {
     s.barFill.style.width = (s.hp / s.maxHp * 100).toFixed(0) + '%';
   }
 
-  const ch = CHARACTERS[getActiveIndex()];
+  const ch = getActiveCharacter();
   const cd = skillCD[ch.element];
   if (cd > 0) { skillBtn.classList.add('on-cd'); skillBtn.querySelector('.cd-text').textContent = cd.toFixed(1); }
   else skillBtn.classList.remove('on-cd');
@@ -168,6 +172,7 @@ export function showReactionText(worldPos, reaction) {
   setTimeout(() => el.remove(), 1000);
 }
 
+/* ---------- 升級面板 ---------- */
 const upPanel = document.getElementById('upgradePanel');
 const upList = document.getElementById('upList');
 
@@ -210,9 +215,8 @@ export function renderUpgradePanel() {
       if (doUpgrade(key)) {
         showToast(`${upgrades[key].name} 升級成功！`);
         if (key === 'hp') {
-          const delta = 15;
           player.maxHp = HP_BASE + getHpBonus();
-          player.hp = Math.min(player.maxHp, player.hp + delta);
+          player.hp = Math.min(player.maxHp, player.hp + 15);
         }
         refreshMaterials();
         renderUpgradePanel();
@@ -226,8 +230,98 @@ export function renderUpgradePanel() {
 }
 
 export function openUpgradePanel() {
+  closeWishPanel();
   renderUpgradePanel();
   upPanel.classList.add('open');
 }
 export function closeUpgradePanel() { upPanel.classList.remove('open'); }
 export function isUpgradePanelOpen() { return upPanel.classList.contains('open'); }
+
+/* ---------- 祈願與編隊面板 ---------- */
+const wishPanel = document.getElementById('wishPanel');
+const pityInfo = document.getElementById('pityInfo');
+const wishResult = document.getElementById('wishResult');
+const partySlots = document.getElementById('partySlots');
+const rosterGrid = document.getElementById('rosterGrid');
+const wish1Btn = document.getElementById('wish1Btn');
+const wish5Btn = document.getElementById('wish5Btn');
+
+export function renderWishPanel() {
+  const remain = 10 - gachaState.pity5;
+  pityInfo.textContent = `距離五星保底還需 ${remain} 抽 · 持有微光結晶 ✦ ${materials.none}`;
+  wish1Btn.disabled = materials.none < 2;
+  wish5Btn.disabled = materials.none < 10;
+
+  // 渲染出戰 4 人隊伍
+  partySlots.innerHTML = '';
+  getPartyCharacters().forEach((c, idx) => {
+    const slot = document.createElement('div');
+    slot.className = 'party-slot';
+    slot.style.borderColor = idx === getActiveIndex() ? '#ffe066' : ELEMENT_INFO[c.element].css + '88';
+    slot.innerHTML = `<span class="ic">${c.icon}</span><b>${c.name.split('·')[0]}</b><br><small>${idx === getActiveIndex() ? '★ 出戰中' : `位置 ${idx + 1}`}</small>`;
+    partySlots.appendChild(slot);
+  });
+
+  // 渲染角色圖鑑
+  rosterGrid.innerHTML = '';
+  ALL_CHARACTERS.forEach((c) => {
+    const owned = unlockedIds.has(c.id);
+    const inParty = partyIds.includes(c.id);
+    const card = document.createElement('div');
+    card.className = 'roster-item' + (owned ? '' : ' locked') + (inParty ? ' in-party' : '');
+    card.innerHTML = `
+      <span class="stars">${'★'.repeat(c.stars)}</span>
+      <div style="font-size:20px;margin:2px 0;">${c.icon}</div>
+      <div><b>${c.name.split('·')[0]}</b></div>
+      <div style="font-size:10px;opacity:.75;">${owned ? (inParty ? '隊伍中' : '點擊上陣') : '未解鎖'}</div>
+    `;
+    if (owned) {
+      card.addEventListener('click', () => {
+        togglePartyMember(c.id);
+        applyCharacterAppearance(getActiveCharacter());
+        updateCharBar();
+        sfx.switchChar();
+        showToast(`已編入隊伍：${c.name}`);
+        renderWishPanel();
+        markDirty();
+      });
+    }
+    rosterGrid.appendChild(card);
+  });
+}
+
+function handleWish(count) {
+  const res = rollWish(count);
+  if (!res) return;
+  sfx.upgrade();
+  refreshMaterials();
+  wishResult.innerHTML = '';
+  let gotFive = false;
+
+  res.forEach(({ char, isNew }) => {
+    if (char.stars === 5) gotFive = true;
+    const tag = document.createElement('div');
+    tag.className = 'wish-card ' + (char.stars === 5 ? 'star5' : 'star4');
+    tag.textContent = `${'★'.repeat(char.stars)} ${char.name} ${isNew ? '(NEW!)' : '(轉化元素核)'}`;
+    wishResult.appendChild(tag);
+  });
+
+  if (gotFive) {
+    sfx.reaction();
+    showToast('🌟 金光閃耀！獲得五星神明角色！');
+  }
+  renderWishPanel();
+  markDirty();
+}
+
+wish1Btn.addEventListener('click', () => handleWish(1));
+wish5Btn.addEventListener('click', () => handleWish(5));
+
+export function openWishPanel() {
+  closeUpgradePanel();
+  wishResult.innerHTML = '';
+  renderWishPanel();
+  wishPanel.classList.add('open');
+}
+export function closeWishPanel() { wishPanel.classList.remove('open'); }
+export function isWishPanelOpen() { return wishPanel.classList.contains('open'); }
