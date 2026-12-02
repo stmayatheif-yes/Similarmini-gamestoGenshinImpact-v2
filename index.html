@@ -29,10 +29,11 @@
         <span class="mat" data-el="none">✦<b>0</b></span>
       </div>
     </div>
-    <div style="display:flex;gap:8px;align-items:flex-start;">
+    <div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;justify-content:flex-end;">
       <button class="icon-btn" id="muteBtn" title="音效開關">🔊</button>
       <button class="icon-btn" id="saveBtn" title="保存">💾</button>
-      <button id="upgradeBtn">升級</button>
+      <button id="wishBtn" class="hud-action-btn wish-accent">✦ 祈願</button>
+      <button id="upgradeBtn" class="hud-action-btn">升級</button>
       <div class="panel" id="hint">載入中…</div>
     </div>
   </div>
@@ -51,12 +52,38 @@
   <button id="jumpBtn">跳</button>
   <div id="toast"></div>
 
-  <div id="upgradePanel">
+  <!-- 升級面板 -->
+  <div id="upgradePanel" class="modal-overlay">
     <div class="up-panel">
       <div class="up-title">角色強化</div>
       <div id="upList"></div>
-      <button id="upClose">關閉</button>
+      <button id="upClose" class="modal-close-btn">關閉</button>
       <button id="resetSaveBtn" class="danger-link">重置存檔</button>
+    </div>
+  </div>
+
+  <!-- 祈願與編隊面板 -->
+  <div id="wishPanel" class="modal-overlay">
+    <div class="up-panel wish-modal">
+      <div class="up-title">✦ 祈願 · 角色編隊</div>
+      <div class="wish-banner">
+        <div class="wish-banner-title">「塵世七執政 · 創世祈願」</div>
+        <div class="wish-banner-sub" id="pityInfo">距離五星保底還需 10 抽 · 持有微光結晶 ✦ 0</div>
+        <div class="wish-btns">
+          <button id="wish1Btn" class="up-btn">祈願 ×1 (消耗 2 ✦)</button>
+          <button id="wish5Btn" class="up-btn gold-btn">祈願 ×5 (消耗 10 ✦)</button>
+        </div>
+        <div id="wishResult" class="wish-result"></div>
+      </div>
+
+      <div class="party-section">
+        <div class="section-label">目前出戰隊伍（點擊下方角色替換）</div>
+        <div id="partySlots" class="party-slots"></div>
+        <div class="section-label" style="margin-top:10px;">已解鎖角色圖鑑</div>
+        <div id="rosterGrid" class="roster-grid"></div>
+      </div>
+
+      <button id="wishClose" class="modal-close-btn">關閉</button>
     </div>
   </div>
 
