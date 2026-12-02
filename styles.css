@@ -333,3 +333,112 @@ canvas { display: block; touch-action: none; }
   0%, 100% { transform: scale(1); }
   50%      { transform: scale(1.07); }
 }
+/* ========== 第二階段：祈願按鈕與彈窗樣式 ========== */
+.hud-action-btn {
+  pointer-events: auto;
+  border: 1px solid rgba(255,255,255,.4);
+  background: rgba(12,32,52,.45);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  color: #fff; font: 600 13px/1 inherit; font-family: inherit;
+  padding: 9px 14px; border-radius: 10px; cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0,0,0,.15);
+}
+.hud-action-btn:active { transform: scale(.96); }
+.wish-accent {
+  border-color: rgba(255, 224, 102, .75);
+  background: linear-gradient(180deg, rgba(90, 70, 160, .65), rgba(35, 45, 95, .65));
+  color: #ffe885;
+}
+
+.modal-overlay {
+  position: fixed; inset: 0;
+  background: rgba(6,18,32,.62);
+  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  display: none; place-items: center;
+  z-index: 40;
+}
+.modal-overlay.open { display: grid; }
+
+.modal-close-btn {
+  width: 100%; margin-top: 10px;
+  padding: 11px; border-radius: 10px;
+  border: 1px solid rgba(255,255,255,.35);
+  background: rgba(255,255,255,.1);
+  color: #fff; font: 600 14px/1 inherit;
+  cursor: pointer;
+}
+.modal-close-btn:active { transform: scale(.97); }
+
+.wish-modal { width: min(480px, 94vw); }
+.wish-banner {
+  background: linear-gradient(135deg, rgba(64, 52, 128, .65), rgba(24, 56, 92, .65));
+  border: 1px solid rgba(255, 224, 102, .45);
+  border-radius: 12px;
+  padding: 12px;
+  margin-top: 8px;
+  text-align: center;
+}
+.wish-banner-title { font-weight: 800; font-size: 15px; color: #ffe066; }
+.wish-banner-sub { font-size: 12px; opacity: .88; margin: 5px 0 10px; }
+.wish-btns { display: flex; gap: 8px; justify-content: center; }
+.gold-btn {
+  background: linear-gradient(180deg, rgba(245, 190, 65, .75), rgba(190, 125, 25, .75));
+  border-color: rgba(255, 240, 150, .8);
+  color: #fff;
+}
+.wish-result {
+  margin-top: 10px;
+  display: flex; flex-wrap: wrap; gap: 6px; justify-content: center;
+  min-height: 24px;
+}
+.wish-card {
+  padding: 5px 10px; border-radius: 8px;
+  font-size: 12px; font-weight: 700;
+  border: 1px solid rgba(255,255,255,.35);
+  animation: wishPop .35s ease-out;
+}
+.wish-card.star5 {
+  background: linear-gradient(135deg, rgba(255, 195, 50, .45), rgba(255, 120, 40, .45));
+  border-color: #ffe066;
+  box-shadow: 0 0 12px rgba(255, 215, 80, .65);
+  color: #fff5b8;
+}
+.wish-card.star4 {
+  background: rgba(165, 105, 255, .35);
+  border-color: #d4a0ff;
+  color: #f3e5ff;
+}
+@keyframes wishPop {
+  0% { transform: scale(.6); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.section-label { font-size: 12px; opacity: .78; margin: 12px 0 6px; font-weight: 600; }
+.party-slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.party-slot {
+  background: rgba(255,255,255,.08);
+  border: 1px solid rgba(255,255,255,.25);
+  border-radius: 10px;
+  padding: 8px 4px;
+  text-align: center;
+  font-size: 12px;
+}
+.party-slot .ic { font-size: 20px; display: block; margin-bottom: 2px; }
+.roster-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.roster-item {
+  background: rgba(255,255,255,.06);
+  border: 1px solid rgba(255,255,255,.18);
+  border-radius: 10px;
+  padding: 8px 4px;
+  text-align: center;
+  font-size: 12px;
+  cursor: pointer;
+  transition: transform .1s, border-color .2s;
+}
+.roster-item:active { transform: scale(.95); }
+.roster-item.locked { opacity: .35; cursor: not-allowed; }
+.roster-item.in-party {
+  border-color: #66e07a;
+  background: rgba(102, 224, 122, .16);
+}
+.roster-item .stars { font-size: 10px; color: #ffe066; display: block; }
