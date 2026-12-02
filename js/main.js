@@ -3,7 +3,7 @@ import { renderer, scene, camera, cam, sun } from './core.js';
 import { player, updatePlayer, tryJumpOrGlide, tryAttack, applyCharacterAppearance } from './player.js';
 import { spawnSlimes, updateSlimes, updateSlimeSpawning } from './slime.js';
 import { updateCombat, doSkillDamage } from './combat.js';
-import { updateUI, showToast, refreshMaterials, bumpMaterial, updateCharBar, openUpgradePanel, closeUpgradePanel, isUpgradePanelOpen } from './ui.js';
+import { updateUI, showToast, refreshMaterials, bumpMaterial, updateCharBar, openUpgradePanel, closeUpgradePanel, isUpgradePanelOpen, openWishPanel, closeWishPanel, isWishPanelOpen } from './ui.js';
 import { crystals, CRYSTAL_TOTAL, updateWorldInteractables } from './world.js';
 import { SKILLS, BURSTS, skillCD, burstEnergy, canUseSkill, canUseBurst, addElementalEnergy, spawnSkillEffect, spawnBurstEffect, updateSkillCDs, updateSkillEffects } from './skills.js';
 import { updateDrops, setPickupCallback } from './drops.js';
@@ -20,6 +20,7 @@ if (saveData) {
 } else {
   player.maxHp = HP_BASE + getHpBonus();
   player.hp = player.maxHp;
+  materials.none = 4; // 贈送新手見面禮：4 顆微光結晶（可體驗 2 抽祈願）
 }
 
 spawnSlimes(4);
@@ -142,6 +143,8 @@ document.getElementById('skillBtn').addEventListener('pointerdown', (e) => { e.p
 document.getElementById('burstBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); tryUnlockAudio(); useActiveBurst(); });
 document.getElementById('upgradeBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); openUpgradePanel(); });
 document.getElementById('upClose').addEventListener('click', closeUpgradePanel);
+document.getElementById('wishBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); openWishPanel(); });
+document.getElementById('wishClose').addEventListener('click', closeWishPanel);
 
 document.getElementById('upList').addEventListener('click', (e) => {
   const btn = e.target.closest('.up-btn');
@@ -166,8 +169,12 @@ addEventListener('keydown', (e) => {
     isUpgradePanelOpen() ? closeUpgradePanel() : openUpgradePanel();
     return;
   }
-  if (e.code === 'Escape') { closeUpgradePanel(); return; }
-  if (isUpgradePanelOpen()) return;
+  if (e.code === 'KeyG') {
+    isWishPanelOpen() ? closeWishPanel() : openWishPanel();
+    return;
+  }
+  if (e.code === 'Escape') { closeUpgradePanel(); closeWishPanel(); return; }
+  if (isUpgradePanelOpen() || isWishPanelOpen()) return;
 
   if (e.code === 'Space') tryJumpOrGlide();
   if (e.code === 'KeyJ') tryAttack();
@@ -187,7 +194,7 @@ addEventListener('keydown', (e) => {
 /* ========== 提示 ========== */
 document.getElementById('hint').innerHTML = matchMedia('(pointer: coarse)').matches
   ? '拖曳畫面轉視角 · 左搖桿移動<br>右下：跳 / 攻 / 戰技(E) / 爆發(Q)'
-  : '滑鼠轉視角 · WASD 移動 · Shift 衝刺<br>空白跳 · J 攻擊 · E 戰技 · Q 爆發<br>1~4 切角色 · U 升級 · M 靜音';
+  : 'WASD 移動 · 空白跳 · J 攻 · E 戰技 · Q 爆發<br>1~4 切角色 · G 祈願編隊 · U 升級';
 
 /* ========== 相機 ========== */
 const camTarget = new THREE.Vector3();
@@ -212,7 +219,7 @@ function tick(now) {
   last = now;
   const time = now / 1000;
 
-  const paused = isUpgradePanelOpen();
+  const paused = isUpgradePanelOpen() || isWishPanelOpen();
 
   if (!paused) {
     if (switchCD > 0) switchCD = Math.max(0, switchCD - dt);
@@ -226,7 +233,7 @@ function tick(now) {
       respawnTimer -= dt;
       if (respawnTimer <= 0) {
         player.hp = player.maxHp;
-        player.group.position.set(0, 0, -6); // 重生在七天神像附近
+        player.group.position.set(0, 0, -6);
         player.stamina = player.maxStamina;
         showToast('於七天神像處甦醒！');
         markDirty();
@@ -263,8 +270,10 @@ function tick(now) {
         c.group.visible = false;
         crystalCount++;
         gotEl.textContent = crystalCount;
+        materials.none++; // 地圖收集微光結晶直接增加抽卡貨幣！
+        bumpMaterial('none');
         sfx.pickup();
-        showToast(crystalCount === CRYSTAL_TOTAL ? '✦ 全部結晶收集完成！' : '結晶 +1');
+        showToast(crystalCount === CRYSTAL_TOTAL ? '✦ 全部結晶收集完成！' : '獲得 微光結晶 +1');
         markDirty();
       }
     }
