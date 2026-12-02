@@ -6,18 +6,23 @@ export const SKILLS = {
   pyro:    { element: 'pyro',    name: '火焰爆發', cd: 5, radius: 4.0, damage: 22, energyGain: 25, color: 0xff6b35 },
   cryo:    { element: 'cryo',    name: '冰霜領域', cd: 6, radius: 4.2, damage: 18, energyGain: 25, color: 0x9be8ff },
   electro: { element: 'electro', name: '雷擊',     cd: 5, radius: 4.0, damage: 20, energyGain: 25, color: 0xb967ff },
+  anemo:   { element: 'anemo',   name: '高天之歌', cd: 4.5, radius: 5.2, damage: 24, energyGain: 28, color: 0x5ce6b8 },
+  geo:     { element: 'geo',     name: '地心岩脊', cd: 5, radius: 4.5, damage: 26, energyGain: 25, color: 0xf4c44e },
+  dendro:  { element: 'dendro',  name: '所聞遍計', cd: 4.5, radius: 5.0, damage: 23, energyGain: 28, color: 0x8be04e },
 };
 
 export const BURSTS = {
   hydro:   { element: 'hydro',   name: '潮汐涌動', energyCost: 60, radius: 7.5, damage: 45, heal: 28, color: 0x3ba9ff, icon: '🌊' },
   pyro:    { element: 'pyro',    name: '烈焰焚天', energyCost: 60, radius: 7.0, damage: 58, color: 0xff6b35, icon: '☄' },
   cryo:    { element: 'cryo',    name: '極寒風暴', energyCost: 60, radius: 7.5, damage: 48, color: 0x9be8ff, icon: '❄' },
-  electro: { element: 'electro', name: '萬雷天牢', energyCost: 60, radius: 7.0, damage: 52, color: 0xb967ff, icon: '🌩' },
+  electro: { element: 'electro', name: '萬雷天牢', energyCost: 60, radius: 7.2, damage: 56, color: 0xb967ff, icon: '🌩' },
+  anemo:   { element: 'anemo',   name: '風神之詩', energyCost: 60, radius: 8.5, damage: 62, color: 0x5ce6b8, icon: '🌪' },
+  geo:     { element: 'geo',     name: '天動萬象', energyCost: 60, radius: 8.0, damage: 68, color: 0xf4c44e, icon: '🪐' },
+  dendro:  { element: 'dendro',  name: '心景幻成', energyCost: 60, radius: 8.5, damage: 60, heal: 20, color: 0x8be04e, icon: '🌳' },
 };
 
-/* 每個角色獨立 CD 與元素能量 */
-export const skillCD = { hydro: 0, pyro: 0, cryo: 0, electro: 0 };
-export const burstEnergy = { hydro: 0, pyro: 0, cryo: 0, electro: 0 };
+export const skillCD = { hydro: 0, pyro: 0, cryo: 0, electro: 0, anemo: 0, geo: 0, dendro: 0 };
+export const burstEnergy = { hydro: 0, pyro: 0, cryo: 0, electro: 0, anemo: 0, geo: 0, dendro: 0 };
 
 export function updateSkillCDs(dt) {
   for (const k in skillCD) if (skillCD[k] > 0) skillCD[k] -= dt;
