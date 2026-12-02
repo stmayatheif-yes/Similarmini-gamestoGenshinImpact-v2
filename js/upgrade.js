@@ -62,3 +62,52 @@ export function doUpgrade(key) {
   upgrades[key].level++;
   return true;
 }
+
+import { ALL_CHARACTERS, unlockedIds } from './characters.js';
+
+export const gachaState = {
+  pity5: 0, // 距離上次五星的抽數（10 抽硬保底）
+};
+
+export function rollWish(count = 1) {
+  const cost = count * 2;
+  if (materials.none < cost) return null;
+  materials.none -= cost;
+
+  const fiveStars = ALL_CHARACTERS.filter(c => c.stars === 5);
+  const fourStars = ALL_CHARACTERS.filter(c => c.stars === 4);
+  const results = [];
+
+  for (let i = 0; i < count; i++) {
+    gachaState.pity5++;
+    // 軟保底：第 6 抽起每抽增加 20% 五星機率，第 10 抽 100% 必中
+    const rate5 = gachaState.pity5 >= 10
+      ? 1.0
+      : gachaState.pity5 >= 6
+        ? 0.15 + (gachaState.pity5 - 5) * 0.2
+        : 0.12;
+
+    const isFive = Math.random() < rate5;
+    let picked;
+    if (isFive) {
+      gachaState.pity5 = 0; // 獲得五星後重設保底
+      picked = fiveStars[Math.floor(Math.random() * fiveStars.length)];
+    } else {
+      picked = fourStars[Math.floor(Math.random() * fourStars.length)];
+    }
+
+    const isNew = !unlockedIds.has(picked.id);
+    if (isNew) {
+      unlockedIds.add(picked.id);
+    } else {
+      // 重複獲得角色轉化為對應元素核心（命星獎勵）
+      const fallbackEl = ['pyro', 'hydro', 'cryo', 'electro'].includes(picked.element)
+        ? picked.element
+        : 'pyro';
+      materials[fallbackEl] += picked.stars === 5 ? 5 : 2;
+    }
+
+    results.push({ char: picked, isNew });
+  }
+  return results;
+}
